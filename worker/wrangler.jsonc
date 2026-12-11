@@ -29,15 +29,14 @@
   // 上个 API 的限流（可选，免费额度够小站用）：
   // "ratelimits": [{ "name": "api_limit", "namespace_id": "1001", "simple": { "limit": 100, "period": 60 } }],
 
-  // 目标域名：aad.caldson.us.ci（它现在指向 GitHub Pages，必须先把这条 hostname 释放出来，
-  // 否则 deploy 会报 "Cannot create a Custom Domain ... existing CNAME"）：
-  //   ① GitHub 仓库 Settings → Pages 移除 Custom domain
-  //   ② Cloudflare DNS 删除 aad 的 CNAME 记录
-  // 然后把这个 "routes": [] 改成下面这样，再 npx wrangler deploy：
-  //   "routes": [
-  //     { "pattern": "aad.caldson.us.ci", "custom_domain": true }
-  //   ]
-  // 想让 API 走独立主机名（给桌面端/别的站点调用），同一个 Worker 可以再加一条：
-  //     { "pattern": "api.caldson.us.ci", "custom_domain": true }
-  "routes": []
+  // 目标：aad.caldson.us.ci 整体由 Worker 提供服务（站点 public/ + /api/*）。
+  // ⚠️ 这个 hostname 现在还是 GitHub Pages 的自定义域，直接 deploy 会报
+  //    "Cannot create a Custom Domain ... existing CNAME"，必须先释放：
+  //      ① 删掉仓库根目录的 CNAME 文件（内容是 aad.caldson.us.ci）
+  //      ② GitHub 仓库 Settings → Pages → 移除 Custom domain
+  //      ③ Cloudflare DNS 删掉 aad 那条 CNAME 记录
+  //    然后 npx wrangler deploy，Cloudflare 会自动重建记录并签证书。
+  "routes": [
+    { "pattern": "aad.caldson.us.ci", "custom_domain": true }
+  ]
 }

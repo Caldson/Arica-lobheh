@@ -117,10 +117,17 @@ function json(data, status = 200, request = null) {
   return new Response(JSON.stringify(data, null, 2), { status, headers });
 }
 
-// 只在请求带 Origin 时才回 CORS 头；生产环境建议改成白名单比对
+// 允许跨域调用 API 的来源（站点在 GitHub Pages，和 api.* 不同源，必须放行）
+const ALLOWED_ORIGINS = new Set([
+  "https://aad.caldson.us.ci",
+  "https://caldson.us.ci",
+  "https://www.caldson.us.ci",
+]);
+
+// 只在请求带 Origin 时才回 CORS 头，并且只回白名单里的来源
 function corsHeaders(request) {
   const origin = request.headers.get("Origin");
-  if (!origin) return {};
+  if (!origin || !ALLOWED_ORIGINS.has(origin)) return {};
   return {
     "access-control-allow-origin": origin,
     "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS",

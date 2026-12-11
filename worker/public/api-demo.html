@@ -56,6 +56,10 @@
 <script>
 const out = document.getElementById("out");
 
+// 站点和 API 现在同源（都在 aad.caldson.us.ci），留空即可。
+// 如果以后 API 换到独立域名（如 api.caldson.us.ci），这里填绝对地址。
+const API_BASE = "";
+
 function show(label, data) {
   const text = typeof data === "string" ? data : JSON.stringify(data, null, 2);
   out.textContent = `${label}\n\n${text}`;
@@ -65,7 +69,8 @@ function show(label, data) {
 // 统一的请求函数：fetch 只有「网络层失败」才 reject，
 // 4xx/5xx 也会正常返回，所以必须自己检查 res.ok。
 async function request(url, options = {}) {
-  const res = await fetch(url, options);
+  const target = typeof url === "string" && url.startsWith("/") ? API_BASE + url : String(url);
+  const res = await fetch(target, options);
   const raw = await res.text();
 
   let body;
@@ -83,7 +88,7 @@ async function request(url, options = {}) {
 const actions = {
   // GET：参数放在 URL 的 query string 里
   async get() {
-    const url = new URL("/api/hello", location.origin);
+    const url = new URL("/api/hello", API_BASE || location.origin);
     url.searchParams.set("t", Date.now()); // 加个随机参数避免缓存
     return await request(url);
   },
@@ -100,13 +105,13 @@ const actions = {
   // PUT：写入
   async put() {
     const value = document.getElementById("value").value || "hello";
-    const url = new URL("/api/kv", location.origin);
+    const url = new URL("/api/kv", API_BASE || location.origin);
     url.searchParams.set("key", "demo");
     return await request(url, { method: "PUT", body: value });
   },
 
   async getkv() {
-    const url = new URL("/api/kv", location.origin);
+    const url = new URL("/api/kv", API_BASE || location.origin);
     url.searchParams.set("key", "demo");
     return await request(url);
   },
