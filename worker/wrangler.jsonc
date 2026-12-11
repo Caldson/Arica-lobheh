@@ -16,7 +16,17 @@
 
   "vars": {
     "SITE_NAME": "arica-alobheh"
+    // 写权限令牌请用 secret 命令设置，别写在这里：npx wrangler secret put ADMIN_TOKEN
   },
+
+  // 词典数据存在 KV（免费额度：1GB / 10 万读每天 / 1000 写每天）
+  // 启用步骤：
+  //   1. npx wrangler kv namespace create ARICA_KV
+  //   2. 把输出的 id 填到下面，取消注释
+  //   3. npx wrangler deploy
+  // "kv_namespaces": [
+  //   { "binding": "KV", "id": "<ARICA_KV 的 id>" }
+  // ],
 
   // 需要哪种存储就取消对应注释。注意：绑定前要先在 Cloudflare 面板里创建资源，
   // 把 id / name 填进来，否则 deploy 会报 not found。

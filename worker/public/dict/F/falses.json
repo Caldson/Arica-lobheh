@@ -1,0 +1,11 @@
+{
+    "aa": "falses",
+    "zh": "假的",
+    "en": "False",
+    "'s": null,
+    "s'": null,
+    "'d": null,
+    "'ve": null,
+    "desc-zh": "否定词，将句子的意思转换为相反（通常把肯定转成否定）",
+    "desc-en": "False, reverses the meaning of a sentence (usually turning positive into negative)"
+}

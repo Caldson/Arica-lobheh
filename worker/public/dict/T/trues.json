@@ -1,0 +1,11 @@
+{
+    "aa": "trues",
+    "zh": "真的",
+    "en": "True",
+    "'s": null,
+    "s'": null,
+    "'d": null,
+    "'ve": null,
+    "desc-zh": "肯定词，将句子的意思转换为肯定",
+    "desc-en": "True, affirms the meaning of a sentence"
+}
