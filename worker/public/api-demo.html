@@ -3,141 +3,295 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>fetch 调用示例 — Arica Älobheh API</title>
+<title>fetch 入门 · 边点边学</title>
 <style>
   :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
   body {
-    margin: 0; padding: 2rem 1.25rem;
+    margin: 0; padding: 2rem 1rem 4rem;
     background: #0b0d10; color: #e6e8eb;
-    font: 15px/1.6 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    font: 15px/1.7 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
   }
-  main { max-width: 52rem; margin: 0 auto; }
-  h1 { font-size: 1.4rem; margin: 0 0 .35rem; }
-  p.lead { color: #98a2ad; margin: 0 0 1.5rem; }
-  .row { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
+  main { max-width: 54rem; margin: 0 auto; }
+  h1 { font-size: 1.5rem; margin: 0 0 .4rem; }
+  .lead { color: #98a2ad; margin: 0 0 2rem; }
+  .lead code { background: #161a1f; padding: .1em .4em; border-radius: 5px; }
+  .card {
+    background: #0f1318; border: 1px solid #232a31; border-radius: 12px;
+    padding: 1.1rem 1.2rem 1rem; margin-bottom: 1.1rem;
+  }
+  .card h2 { font-size: 1rem; margin: 0 0 .3rem; color: #cfe3ff; }
+  .card p { margin: 0 0 .8rem; color: #98a2ad; font-size: .93rem; }
+  pre {
+    margin: 0 0 .8rem; padding: .85rem 1rem; border-radius: 9px; overflow: auto;
+    font: 13px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+  pre.code { background: #0a0e13; border: 1px solid #1e252c; color: #d6e4f0; }
+  pre.out  { background: #0a0e13; border: 1px solid #1e252c; color: #9fe6b8; min-height: 2.6em; }
+  pre.out.err { color: #ff9b9b; }
+  .row { display: flex; gap: .5rem; margin-bottom: .8rem; flex-wrap: wrap; }
   button {
     cursor: pointer; border: 1px solid #2a3138; background: #161a1f; color: #e6e8eb;
-    padding: .5rem .9rem; border-radius: 8px; font: inherit;
+    padding: .42rem .85rem; border-radius: 8px; font: inherit; font-size: .9rem;
   }
   button:hover { border-color: #3d4752; background: #1c2229; }
   button:active { transform: translateY(1px); }
-  input {
-    flex: 1 1 14rem; min-width: 10rem;
-    background: #10141a; border: 1px solid #2a3138; color: #e6e8eb;
-    padding: .5rem .75rem; border-radius: 8px; font: inherit;
+  .meta { font-size: .82rem; color: #7d8792; margin-left: auto; align-self: center; }
+  .note {
+    background: #12181f; border-left: 3px solid #3b82f6; border-radius: 6px;
+    padding: .7rem .9rem; margin: 0 0 1.6rem; color: #b8c4cf; font-size: .9rem;
   }
-  pre {
-    background: #0f1318; border: 1px solid #232a31; border-radius: 10px;
-    padding: 1rem; overflow: auto; max-height: 60vh;
-    font: 13px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
-  }
-  .ok { color: #6ee7a8; } .err { color: #ff8b8b; } .dim { color: #7d8792; }
+  table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+  th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid #1e252c; vertical-align: top; }
+  th { color: #98a2ad; font-weight: 500; }
+  td code { background: #161a1f; padding: .1em .35em; border-radius: 4px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>fetch 调用示例</h1>
-  <p class="lead">同源请求，路径直接写 <code>/api/...</code>。点按钮看结果。</p>
+  <h1>fetch 入门 · 边点边学</h1>
+  <p class="lead">
+    每个框里的代码就是全部内容，点「运行」会真的发请求到
+    <code>aad.caldson.us.ci</code>，下面显示返回结果。
+  </p>
 
-  <div class="row">
-    <button data-act="get">GET /api/hello</button>
-    <button data-act="post">POST /api/echo</button>
-    <button data-act="put">PUT /api/kv?key=demo</button>
-    <button data-act="getkv">GET /api/kv?key=demo</button>
-    <button data-act="del">DELETE /api/nope（看 404 处理）</button>
-  </div>
-  <div class="row">
-    <input id="value" placeholder="PUT 要写入的值（默认 hello）" value="hello">
+  <div class="note">
+    <strong>一句话理解 fetch：</strong>
+    <code>fetch(地址)</code> 发出请求，等待后用 <code>await</code> 拿到「响应」，
+    再 <code>await 响应.json()</code> 把内容变成 JavaScript 对象。
+    两步都要 <code>await</code>，少一个就会拿到看不懂的东西。
   </div>
 
-  <pre id="out">等待操作…</pre>
+  <!-- ① -->
+  <section class="card">
+    <h2>① GET：最基础的请求</h2>
+    <p>GET 就是「我要看这个地址的内容」，不修改任何东西。</p>
+    <pre class="code">// 发出的请求：GET /api/hello
+const res = await fetch("/api/hello");
+
+// 第一步：拿到响应对象（里面是状态码、响应头等）
+// 第二步：把响应体解析成 JSON 对象
+const data = await res.json();
+
+return data;</pre>
+    <div class="row">
+      <button class="run">▶ 运行</button>
+      <button class="copy">复制</button>
+      <span class="meta"></span>
+    </div>
+    <pre class="out">点「运行」看结果</pre>
+  </section>
+
+  <!-- ② -->
+  <section class="card">
+    <h2>② GET 带参数：把条件放进 URL</h2>
+    <p>
+      <code>?</code> 后面是查询参数。别自己拼字符串，用 <code>URLSearchParams</code>
+      会自动处理中文和特殊字符。
+    </p>
+    <pre class="code">const params = new URLSearchParams({ key: "demo" });
+
+// 拼出来的地址是 /api/kv?key=demo
+const res = await fetch("/api/kv?" + params);
+
+// 这个接口现在还没绑定 KV，会返回 501
+// 注意：fetch 不会因为 501 报错，要自己看 res.ok
+if (!res.ok) {
+  return {
+    状态码: res.status,
+    说明: "这不是错误，是服务器明确告诉你 '没配置'",
+   };
+}
+
+return await res.json();</pre>
+    <div class="row">
+      <button class="run">▶ 运行</button>
+      <button class="copy">复制</button>
+      <span class="meta"></span>
+    </div>
+    <pre class="out">点「运行」看结果</pre>
+  </section>
+
+  <!-- ③ -->
+  <section class="card">
+    <h2>③ POST：把数据发给服务器</h2>
+    <p>
+      想在服务器上<strong>新建/保存</strong>东西就用 POST。
+      发 JSON 必须做两件事：<code>method</code> 写 POST、
+      <code>Content-Type</code> 声明是 JSON、<code>body</code> 用
+      <code>JSON.stringify</code> 转成字符串。
+    </p>
+    <pre class="code">const res = await fetch("/api/echo", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    name: "小明",
+    age: 12,
+    tags: ["测试", "中文"],
+  }),
+});
+
+return await res.json();</pre>
+    <div class="row">
+      <button class="run">▶ 运行</button>
+      <button class="copy">复制</button>
+      <span class="meta"></span>
+    </div>
+    <pre class="out">点「运行」看结果</pre>
+  </section>
+
+  <!-- ④ -->
+  <section class="card">
+    <h2>④ 服务器返回错误时怎么处理</h2>
+    <p>
+      这是初学者最容易踩的坑：<strong>请求一个不存在的地址，fetch 不会报错</strong>，
+      它只是老老实实返回 404。所以要自己写 <code>if (!res.ok)</code>。
+    </p>
+    <pre class="code">const res = await fetch("/api/这个路径不存在");
+
+// res.ok 只在状态码 200~299 时为 true
+if (res.ok) {
+  return { 情况: "成功", 数据: await res.json() };
+}
+
+// 这里仍然可以读响应体（服务器通常会把错误信息放在 JSON 里）
+const detail = await res.json().catch(() => "(不是 JSON)");
+
+return {
+  情况: "失败，但 fetch 没抛异常",
+  状态码: res.status,
+  服务器返回: detail,
+};</pre>
+    <div class="row">
+      <button class="run">▶ 运行</button>
+      <button class="copy">复制</button>
+      <span class="meta"></span>
+    </div>
+    <pre class="out">点「运行」看结果</pre>
+  </section>
+
+  <!-- ⑤ -->
+  <section class="card">
+    <h2>⑤ 设置超时：别让请求一直挂着</h2>
+    <p>
+      加一个 <code>signal</code>，超过时间自动中断并抛出异常，
+      这样网络有问题时页面不会一直转圈。
+    </p>
+    <pre class="code">const res = await fetch("/api/hello", {
+  // 3 秒没响应就中断
+  signal: AbortSignal.timeout(3000),
+});
+
+return await res.json();</pre>
+    <div class="row">
+      <button class="run">▶ 运行</button>
+      <button class="copy">复制</button>
+      <span class="meta"></span>
+    </div>
+    <pre class="out">点「运行」看结果</pre>
+  </section>
+
+  <!-- ⑥ -->
+  <section class="card">
+    <h2>⑥ 自定义请求头（以后做登录会用到）</h2>
+    <p>
+      请求头就是随请求附带的信息。以后加鉴权时，就是把 token 放在
+      <code>Authorization</code> 里发过去。
+    </p>
+    <pre class="code">const res = await fetch("/api/hello", {
+  headers: {
+    "X-Demo": "hello",
+    // 以后做登录会这样传：
+    // "Authorization": "Bearer 你的token",
+  },
+});
+
+return await res.json();</pre>
+    <div class="row">
+      <button class="run">▶ 运行</button>
+      <button class="copy">复制</button>
+      <span class="meta"></span>
+    </div>
+    <pre class="out">点「运行」看结果</pre>
+  </section>
+
+  <section class="card">
+    <h2>⑦ 常见错误对照</h2>
+    <table>
+      <tr><th>你看到的报错</th><th>原因 / 解法</th></tr>
+      <tr>
+        <td><code>Unexpected token 'o', "not found" is not valid JSON</code></td>
+        <td>服务器返回了 HTML 或纯文本，你却调了 <code>.json()</code>。先看 <code>res.ok</code> 和 <code>res.headers</code>。</td>
+      </tr>
+      <tr>
+        <td><code>Cannot read properties of undefined</code></td>
+        <td>多数是漏了 <code>await</code>：写成 <code>const data = fetch(...).json()</code>，<code>json()</code> 返回的是 Promise 不是数据。</td>
+      </tr>
+      <tr>
+        <td><code>Failed to fetch</code></td>
+        <td>网络层失败：地址打错、没网、跨域被拦、或者用 <code>file://</code> 打开的页面。</td>
+      </tr>
+      <tr>
+        <td>请求成功但数据是 <code>undefined</code></td>
+        <td>服务器的 JSON 结构和你想的不同。先 <code>console.log(await res.json())</code> 看真实结构。</td>
+      </tr>
+      <tr>
+        <td>POST 后服务器说 <code>invalid_json</code></td>
+        <td>漏了 <code>Content-Type: application/json</code>，或 <code>body</code> 忘了 <code>JSON.stringify</code>。</td>
+      </tr>
+    </table>
+  </section>
+
+  <div class="note">
+    <strong>下一步：</strong>在浏览器按 <code>F12</code> 打开控制台（Console），
+    把上面任意一段代码粘进去按回车，效果和在页面里点按钮一样。
+    控制台是学 JavaScript 最快的地方，随时能试。
+  </div>
 </main>
 
 <script>
-const out = document.getElementById("out");
+// 每张卡片：读出 <pre class="code"> 里的文字，用 new Function 执行它，
+// 所以「你看到的代码」和「真正运行的代码」永远一致。
+document.querySelectorAll(".card").forEach((card) => {
+  const codeEl = card.querySelector("pre.code");
+  const outEl = card.querySelector("pre.out");
+  const runBtn = card.querySelector("button.run");
+  const copyBtn = card.querySelector("button.copy");
+  const meta = card.querySelector(".meta");
+  if (!codeEl || !runBtn) return;
 
-// 站点和 API 现在同源（都在 aad.caldson.us.ci），留空即可。
-// 如果以后 API 换到独立域名（如 api.caldson.us.ci），这里填绝对地址。
-const API_BASE = "";
+  const code = codeEl.textContent;
 
-function show(label, data) {
-  const text = typeof data === "string" ? data : JSON.stringify(data, null, 2);
-  out.textContent = `${label}\n\n${text}`;
-  out.className = "";
-}
+  runBtn.addEventListener("click", async () => {
+    outEl.className = "out";
+    outEl.textContent = "请求中…";
+    const t0 = performance.now();
 
-// 统一的请求函数：fetch 只有「网络层失败」才 reject，
-// 4xx/5xx 也会正常返回，所以必须自己检查 res.ok。
-async function request(url, options = {}) {
-  const target = typeof url === "string" && url.startsWith("/") ? API_BASE + url : String(url);
-  const res = await fetch(target, options);
-  const raw = await res.text();
+    try {
+      // 包成 async 函数，这样代码里可以直接写 await / return
+      const fn = new Function(`return (async () => {\n${code}\n})();`);
+      const result = await fn();
+      const ms = Math.round(performance.now() - t0);
+      meta.textContent = `耗时 ${ms} ms`;
+      outEl.textContent =
+        typeof result === "string" ? result : JSON.stringify(result, null, 2);
+    } catch (err) {
+      const ms = Math.round(performance.now() - t0);
+      meta.textContent = `失败 · 耗时 ${ms} ms`;
+      outEl.className = "out err";
+      outEl.textContent = `❌ ${err.name}: ${err.message}`;
+    }
+  });
 
-  let body;
-  try { body = JSON.parse(raw); } catch { body = raw; }
-
-  if (!res.ok) {
-    const err = new Error(`HTTP ${res.status} ${res.statusText}`);
-    err.status = res.status;
-    err.body = body;
-    throw err;
-  }
-  return body;
-}
-
-const actions = {
-  // GET：参数放在 URL 的 query string 里
-  async get() {
-    const url = new URL("/api/hello", API_BASE || location.origin);
-    url.searchParams.set("t", Date.now()); // 加个随机参数避免缓存
-    return await request(url);
-  },
-
-  // POST：JSON 必须同时设 Content-Type，否则服务端 request.json() 会失败
-  async post() {
-    return await request("/api/echo", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ msg: "你好", n: 42, at: new Date().toISOString() }),
-    });
-  },
-
-  // PUT：写入
-  async put() {
-    const value = document.getElementById("value").value || "hello";
-    const url = new URL("/api/kv", API_BASE || location.origin);
-    url.searchParams.set("key", "demo");
-    return await request(url, { method: "PUT", body: value });
-  },
-
-  async getkv() {
-    const url = new URL("/api/kv", API_BASE || location.origin);
-    url.searchParams.set("key", "demo");
-    return await request(url);
-  },
-
-  async del() {
-    return await request("/api/nope", { method: "DELETE" });
-  },
-};
-
-document.addEventListener("click", async (e) => {
-  const btn = e.target.closest("button[data-act]");
-  if (!btn) return;
-
-  const act = btn.dataset.act;
-  out.textContent = `请求中… ${act}`;
-  try {
-    const data = await actions[act]();
-    show(`✅ ${act} 成功`, data);
-  } catch (err) {
-    // 这里拿到的是「HTTP 状态码错误」或「网络错误」
-    const detail = err.status
-      ? `status: ${err.status}\nbody: ${JSON.stringify(err.body, null, 2)}`
-      : `network error: ${err.message}`;
-    out.textContent = `❌ ${act} 失败\n\n${detail}`;
-    out.className = "err";
-  }
+  copyBtn?.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      copyBtn.textContent = "已复制 ✓";
+      setTimeout(() => (copyBtn.textContent = "复制"), 1200);
+    } catch {
+      copyBtn.textContent = "复制失败";
+    }
+  });
 });
 </script>
 </body>
