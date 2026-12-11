@@ -58,6 +58,46 @@ npx wrangler tail                     # 实时看请求日志
 - `public/_headers`：统一设置 CSP、HSTS、缓存头
 - `public/_redirects`：301 / 路径重写，例如 ` /old  /new  301`
 
+## API
+
+同一个 Worker 同时提供站点和接口，两条路都有：
+
+- **同域前缀**：`/api/*`（`aad.caldson.us.ci/api/hello`）—— 同源，前端不用处理 CORS；
+- **独立主机名**：同一个 Worker 再加一条 `{ "pattern": "api.caldson.us.ci", "custom_domain": true }`，
+  代码里按 `url.hostname.startsWith("api.")` 分流。给桌面端/别的站点调用时用它，注意浏览器调用要跨域。
+
+现有接口（`src/index.js` 里都是最小实现，按需扩展）：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/hello` | 冒烟测试，返回站点名 / 时间 / 机房 |
+| POST | `/api/echo` | 回显 JSON 请求体 |
+| GET | `/api/kv?key=test` | 读 KV（未绑定时返回 501） |
+| PUT | `/api/kv?key=test` | 写 KV |
+
+本地调试：`npm run dev` 后访问 <http://localhost:8787/api/hello>。
+
+数据存哪（按用途选，可组合）：
+
+| 需求 | 用 | 特点 |
+|---|---|---|
+| 配置、开关、缓存、短链接 | **KV** | 读快、全球边缘；写入有最终一致性延迟（约 1 分钟） |
+| 用户、文章、评论等关系数据 | **D1** | SQLite，支持 SQL 和事务 |
+| 图片、附件、用户上传 | **R2** | 免费额度 10 GB，出站流量不收费 |
+| 实时协作、聊天室、计数器 | **Durable Objects** | 单点强一致，按请求+时长计费 |
+
+绑定步骤：面板里先建资源 → 把 id/name 填进 `wrangler.jsonc`（文件里有注释好的模板）→ `npx wrangler deploy`。
+
+密钥（API key、数据库口令）**不要**写进 `wrangler.jsonc`：
+
+```powershell
+npx wrangler secret put API_KEY      # 线上
+# 本地开发写在 .dev.vars（已在 .gitignore 里）
+```
+
+免费额度提醒：只有**进到 Worker 代码**的请求计数（免费版 10 万/天、单请求 10 ms CPU）。
+`/api/*` 全部算请求；静态文件走边缘缓存，不算。CPU 花在计算上，`fetch`/D1 查询等等待时间不计入。
+
 ## 发布到 GitHub（可选，用于自动部署）
 
 GitHub Desktop 里点 **Publish repository**，然后二选一：
