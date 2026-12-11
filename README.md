@@ -23,12 +23,15 @@ npx wrangler deploy         # 先发布到 arica-alobheh.<你的子域>.workers.
 
 ## 接上自己的域名
 
-1. 决定主机名（例如 `www.caldson.us.ci`，或项目站 `arica.caldson.us.ci`）。
-2. 在 `wrangler.jsonc` 的 `routes` 里加一条：
+1. 主机名是 `aad.caldson.us.ci`。它现在指向 GitHub Pages（CNAME → `Caldson.github.io`，橙云代理），
+   要让 Worker 接管，必须先把这条 hostname 释放出来：
+   - GitHub 仓库 **Settings → Pages → Custom domain** 里移除 `aad.caldson.us.ci`；
+   - Cloudflare **DNS** 里删除 `aad` 那条 CNAME。
+2. 在 `wrangler.jsonc` 的 `routes` 里取消注释：
 
    ```jsonc
    "routes": [
-     { "pattern": "www.caldson.us.ci", "custom_domain": true }
+     { "pattern": "aad.caldson.us.ci", "custom_domain": true }
    ]
    ```
 
@@ -40,7 +43,7 @@ Cloudflare 会自动创建 DNS 记录并签发证书（通常几分钟内生效�
 验证：
 
 ```powershell
-curl -I https://www.caldson.us.ci     # 应看到 cf-ray 响应头
+curl -I https://aad.caldson.us.ci     # 应看到 cf-ray 响应头
 npx wrangler tail                     # 实时看请求日志
 ```
 

@@ -11,8 +11,13 @@
     "binding": "ASSETS"
   },
 
-  // 域名决定后，往这里加一条，然后 npx wrangler deploy：
-  // { "pattern": "www.caldson.us.ci", "custom_domain": true }
-  // 注意：不要在 DNS 面板手建这条记录，Cloudflare 会自动建。
+  // 目标域名：aad.caldson.us.ci（它现在指向 GitHub Pages，必须先把这条 hostname 释放出来，
+  // 否则 deploy 会报 "Cannot create a Custom Domain ... existing CNAME"）：
+  //   ① GitHub 仓库 Settings → Pages 移除 Custom domain
+  //   ② Cloudflare DNS 删除 aad 的 CNAME 记录
+  // 然后把这个 "routes": [] 改成下面这样，再 npx wrangler deploy：
+  //   "routes": [
+  //     { "pattern": "aad.caldson.us.ci", "custom_domain": true }
+  //   ]
   "routes": []
 }
