@@ -1,0 +1,25 @@
+{
+    // ── 本项目约定：4 空格缩进 ──
+    "editor.tabSize": 4,
+    "editor.insertSpaces": true,
+    // 关键：关掉自动探测，否则 VS Code 会跟着某些 2 空格的文件跑偏
+    "editor.detectIndentation": false,
+
+    // 按语言细化：JSON 配置文件和 md 允许各自的习惯
+    "[javascript]": {
+        "editor.tabSize": 4
+    },
+    "[jsonc]": {
+        "editor.tabSize": 4
+    },
+    "[json]": {
+        "editor.tabSize": 2
+    },
+
+    // 顺手做点卫生：去行尾空格 + 文件末尾留一个换行
+    "files.trimTrailingWhitespace": true,
+    "files.insertFinalNewline": true,
+
+    // 如果是 Windows 用 PowerShell 看文件，保持 UTF-8 不迷路
+    "files.encoding": "utf8"
+}

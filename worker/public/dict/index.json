@@ -1,0 +1,192 @@
+{
+    "generated_at": "2026-12-12T05:13:53Z",
+    "count": 23,
+    "aa": [
+        "Aricay",
+        "Dheh",
+        "McDonald",
+        "afnoon",
+        "falses",
+        "morn",
+        "neg",
+        "neight",
+        "nero",
+        "niem",
+        "nine",
+        "nive",
+        "nix",
+        "no",
+        "noew",
+        "noie",
+        "noon",
+        "noune",
+        "nour",
+        "spres",
+        "trues",
+        "venspresipal",
+        "ye"
+    ],
+    "aaLower": {
+        "afnoon": "afnoon",
+        "aricay": "Aricay",
+        "dheh": "Dheh",
+        "falses": "falses",
+        "mcdonald": "McDonald",
+        "morn": "morn",
+        "neg": "neg",
+        "neight": "neight",
+        "nero": "nero",
+        "niem": "niem",
+        "nine": "nine",
+        "nive": "nive",
+        "nix": "nix",
+        "no": "no",
+        "noew": "noew",
+        "noie": "noie",
+        "noon": "noon",
+        "noune": "noune",
+        "nour": "nour",
+        "spres": "spres",
+        "trues": "trues",
+        "venspresipal": "venspresipal",
+        "ye": "ye"
+    },
+    "zh": {
+        "一": [
+            "noune"
+        ],
+        "七": [
+            "neg"
+        ],
+        "三": [
+            "noie"
+        ],
+        "下午": [
+            "afnoon"
+        ],
+        "不": [
+            "no"
+        ],
+        "中午": [
+            "noon"
+        ],
+        "九": [
+            "nine"
+        ],
+        "二": [
+            "noew"
+        ],
+        "五": [
+            "nive"
+        ],
+        "你": [
+            "Aricay"
+        ],
+        "假的": [
+            "falses"
+        ],
+        "傍晚": [
+            "spres",
+            "venspresipal"
+        ],
+        "八": [
+            "neight"
+        ],
+        "六": [
+            "nix"
+        ],
+        "四": [
+            "nour"
+        ],
+        "我": [
+            "Dheh"
+        ],
+        "数字": [
+            "niem"
+        ],
+        "早晨": [
+            "morn"
+        ],
+        "是": [
+            "ye"
+        ],
+        "真的": [
+            "trues"
+        ],
+        "零": [
+            "nero"
+        ],
+        "麦当劳": [
+            "McDonald"
+        ]
+    },
+    "en": {
+        "afternoon": [
+            "afnoon"
+        ],
+        "eight": [
+            "neight"
+        ],
+        "evening": [
+            "spres",
+            "venspresipal"
+        ],
+        "false": [
+            "falses"
+        ],
+        "five": [
+            "nive"
+        ],
+        "four": [
+            "nour"
+        ],
+        "i": [
+            "Dheh"
+        ],
+        "mcdonald": [
+            "McDonald"
+        ],
+        "morning": [
+            "morn"
+        ],
+        "nine": [
+            "nine"
+        ],
+        "no": [
+            "no"
+        ],
+        "noon": [
+            "noon"
+        ],
+        "number": [
+            "niem"
+        ],
+        "one": [
+            "noune"
+        ],
+        "seven": [
+            "neg"
+        ],
+        "six": [
+            "nix"
+        ],
+        "three": [
+            "noie"
+        ],
+        "true": [
+            "trues"
+        ],
+        "two": [
+            "noew"
+        ],
+        "yes": [
+            "ye"
+        ],
+        "you": [
+            "Aricay"
+        ],
+        "zero": [
+            "nero"
+        ]
+    }
+}

@@ -1,286 +1,233 @@
-// 词典 API —— 数据存在 Cloudflare KV（免费额度内），不连任何数据库
+// 词典 API —— 数据就是 public/dict/ 下的 JSON 文件（跟着 git 走，不用 KV）
 //
-// KV 里的布局（key → value 都是字符串，对象用 JSON 存）：
-//   dict:word:kala      → {"word":"kala","zh":["水"],"pos":"n.","defs":[...],...}   一个词条
-//   dict:zh:水          → {"words":["kala","wela"]}                                反查索引（中文→词）
-//   dict:meta           → {"updated_at":"...","count":123}                         统计
+// 目录结构：public/dict/<首字母大写>/<aa>.json
+// 词条结构：{ aa, zh, en, "'s", "s'", "'d", "'ve", "desc-zh", "desc-en" }
 //
-// 三个核心操作就是：env.KV.put() / env.KV.get() / env.KV.delete()
+// 四个翻译接口（都是 GET，用 ?q= 传要翻译的内容）：
+//   /api/dict/tozh?q=Aricay    aä → 中文      返回 ["你"]
+//   /api/dict/toen?q=Aricay    aä → 英文      返回 ["You"]
+//   /api/dict/zhtoaa?q=你       中文 → aä      返回 ["Aricay"]
+//   /api/dict/entoaa?q=you      英文 → aä      返回 ["Aricay"]
+//
+// 另外保留两个辅助接口：
+//   /api/dict/lookup?q=Aricay  aä → 完整词条
+//   /api/dict/stats            词条数量
+//
+// ⚠️ 反查（中文/英文 → aä）需要索引文件 public/dict/index.json，
+//    由 public/dict/build_index.py 生成。新增或修改词条后要重新跑一次：
+//        python worker/public/dict/build_index.py
 
 import { json } from "./http.js";
 
-const WORD_PREFIX = "dict:word:";
-const ZH_PREFIX = "dict:zh:";
-const META_KEY = "dict:meta";
+const INDEX_PATH = "/dict/index.json";
+const INDEX_TTL_MS = 5 * 60 * 1000;
 
-/* ───────── 小工具 ───────── */
+// 索引在同一个 isolate 里缓存一会儿，避免每个请求都去拉一次静态文件
+let indexCache = null;
+let indexCachedAt = 0;
 
-// 词条 key 统一小写、去空格，保证 "Kala" 和 "kala" 查到同一个词
-function norm(word) {
-  return String(word).trim().toLowerCase();
+/* ───────────────── 底层：读文件 ───────────────── */
+
+// 把 aä 词映射成静态文件路径：Aricay → /dict/A/Aricay.json
+function entryPath(aa) {
+    const first = aa[0].toUpperCase();
+    return `/dict/${encodeURIComponent(first)}/${encodeURIComponent(aa)}.json`;
 }
 
-function entryKey(word) {
-  return WORD_PREFIX + norm(word);
+// 读一个词条；文件不存在返回 null
+async function readEntry(env, request, aa) {
+    if (!aa) return null;
+    const res = await env.ASSETS.fetch(new URL(entryPath(aa), request.url));
+    if (!res.ok) return null;
+    return await res.json();
 }
 
-function zhKey(zh) {
-  return ZH_PREFIX + String(zh).trim();
+// 读索引（带简单缓存）
+async function loadIndex(env, request) {
+    const now = Date.now();
+    if (indexCache && now - indexCachedAt < INDEX_TTL_MS) return indexCache;
+
+    const res = await env.ASSETS.fetch(new URL(INDEX_PATH, request.url));
+    if (!res.ok) return null; // 索引没生成
+
+    indexCache = await res.json();
+    indexCachedAt = now;
+    return indexCache;
 }
 
-function bearerToken(request) {
-  const header = request.headers.get("Authorization") ?? "";
-  const m = header.match(/^Bearer\s+(\S+)$/i);
-  return m ? m[1] : null;
-}
+/* ───────────────── 查词 ───────────────── */
 
-// 写操作要管理员令牌。令牌存在环境变量 ADMIN_TOKEN 里（wrangler secret put ADMIN_TOKEN）
-function checkAdmin(request, env) {
-  if (!env.ADMIN_TOKEN) {
-    return json(
-      { error: "admin_token_not_configured", hint: "运行 npx wrangler secret put ADMIN_TOKEN 设置写权限令牌" },
-      501,
-    );
-  }
-  if (bearerToken(request) !== env.ADMIN_TOKEN) {
-    return json({ error: "unauthorized", hint: "请求头需要 Authorization: Bearer <ADMIN_TOKEN>" }, 401);
-  }
-  return null; // null = 通过
-}
+// 用户输入的 aä 词 → 词条。先用索引做「不区分大小写」的匹配，再退回按原样读文件
+async function resolveEntry(env, request, index, q) {
+    const query = String(q).trim();
+    if (!query) return null;
 
-// 校验并规整一个词条（新增/导入共用）
-function normalizeEntry(raw) {
-  if (!raw || typeof raw !== "object") return { error: "词条必须是对象" };
+    // ① 索引里有这个词（不区分大小写）
+    const canonical = index?.aaLower?.[query.toLowerCase()];
+    const candidates = canonical ? [canonical, query] : [query, query.toLowerCase(), query[0].toUpperCase() + query.slice(1)];
 
-  const word = typeof raw.word === "string" ? raw.word.trim() : "";
-  if (!word) return { error: "缺少 word 字段" };
-  if (word.length > 64) return { error: "word 太长（最多 64 字符）" };
-
-  const zhRaw = raw.zh ?? raw.translations ?? [];
-  const zh = (Array.isArray(zhRaw) ? zhRaw : [zhRaw])
-    .filter((x) => typeof x === "string" && x.trim())
-    .map((x) => x.trim());
-  if (!zh.length) return { error: "至少需要一个中文释义（zh 数组）" };
-
-  const defsRaw = raw.defs ?? raw.meanings ?? [];
-  const defs = (Array.isArray(defsRaw) ? defsRaw : [defsRaw])
-    .filter((x) => typeof x === "string" && x.trim())
-    .map((x) => x.trim());
-
-  return {
-    entry: {
-      word,
-      zh,
-      pos: typeof raw.pos === "string" ? raw.pos.trim() : "",          // 词性
-      ipa: typeof raw.ipa === "string" ? raw.ipa.trim() : "",          // 读音
-      defs,                                                            // 详细释义
-      examples: Array.isArray(raw.examples) ? raw.examples : [],        // 例句
-      tags: Array.isArray(raw.tags) ? raw.tags : [],
-      note: typeof raw.note === "string" ? raw.note : "",
-      updated_at: new Date().toISOString(),
-    },
-  };
-}
-
-// 维护中文 → 词 的反查索引（一个中文可能对应多个词）
-async function indexZh(env, word, zhList) {
-  for (const zh of zhList) {
-    const key = zhKey(zh);
-    const prev = (await env.KV.get(key, "json")) ?? { words: [] };
-    if (!prev.words.includes(word)) {
-      prev.words.push(word);
-      await env.KV.put(key, JSON.stringify(prev));
+    for (const aa of candidates) {
+        const entry = await readEntry(env, request, aa);
+        if (entry) return entry;
     }
-  }
+    return null;
 }
 
-async function unindexZh(env, word, zhList) {
-  for (const zh of zhList) {
-    const key = zhKey(zh);
-    const prev = await env.KV.get(key, "json");
-    if (!prev?.words) continue;
-    const words = prev.words.filter((w) => w !== word);
-    if (words.length) await env.KV.put(key, JSON.stringify({ words }));
-    else await env.KV.delete(key);
-  }
+// 词条 → 精简的翻译结果
+function brief(entry) {
+    return { aa: entry.aa, zh: entry.zh, en: entry.en };
 }
 
-async function bumpMeta(env, delta) {
-  const meta = (await env.KV.get(META_KEY, "json")) ?? { count: 0 };
-  meta.count = Math.max(0, (meta.count ?? 0) + delta);
-  meta.updated_at = new Date().toISOString();
-  await env.KV.put(META_KEY, JSON.stringify(meta));
-}
-
-// 真正保存一个词条（新增或更新都走这里）
-async function saveEntry(env, entry) {
-  const key = entryKey(entry.word);
-  const old = await env.KV.get(key, "json");
-
-  // 先写词条
-  await env.KV.put(key, JSON.stringify(entry));
-
-  // 中文释义变了，要同步反查索引
-  const oldZh = old?.zh ?? [];
-  const removed = oldZh.filter((z) => !entry.zh.includes(z));
-  const added = entry.zh.filter((z) => !oldZh.includes(z));
-  if (added.length) await indexZh(env, entry.word, added);
-  if (removed.length) await unindexZh(env, entry.word, removed);
-
-  // 新词才加计数
-  if (!old) await bumpMeta(env, 1);
-
-  return { created: !old };
-}
-
-/* ───────── 路由 ───────── */
+/* ───────────────── 路由 ───────────────── */
 
 export async function handleDict(request, env, url, path, method) {
-  if (!path.startsWith("/dict")) return null;
+    if (!path.startsWith("/dict")) return null;
 
-  // 没绑定 KV 时明确告诉调用方
-  if (!env.KV) {
+    if (!env.ASSETS) {
+        return json({ error: "assets_not_configured", hint: "wrangler.jsonc 里需要配置 assets.directory" }, 501);
+    }
+
+    // 允许两种写法：/api/dict/tozh?q=Aricay  或  /api/dict/tozh/Aricay
+    const KNOWN = ["tozh", "toen", "zhtoaa", "entoaa", "lookup"];
+    const segments = path.split("/").filter(Boolean); // ["dict", "tozh", "Aricay"]
+    let routePath = path;
+    let pathQuery = "";
+    if (segments.length > 2 && KNOWN.includes(segments[1])) {
+        routePath = `/${segments.slice(0, 2).join("/")}`;
+        try {
+            pathQuery = decodeURIComponent(segments.slice(2).join("/"));
+        } catch {
+            pathQuery = segments.slice(2).join("/");
+        }
+    }
+
+    const q =
+        url.searchParams.get("q") ??
+        url.searchParams.get("word") ??
+        url.searchParams.get("text") ??
+        pathQuery;
+
+    switch (`${method} ${routePath}`) {
+        // aä → 中文
+        case "GET /dict/tozh": {
+            if (!q) return json({ error: "missing_q", hint: "用法：/api/dict/tozh?q=Aricay" }, 400);
+            const index = await loadIndex(env, request);
+            const entry = await resolveEntry(env, request, index, q);
+            if (!entry) return json({ ok: false, error: "not_found", from: "aa", to: "zh", q }, 404);
+            return json({
+                ok: true,
+                from: "aa",
+                to: "zh",
+                q,
+                count: entry.zh ? 1 : 0,
+                results: entry.zh ? [entry.zh] : [],
+                entry: brief(entry),
+            });
+        }
+
+        // aä → 英文
+        case "GET /dict/toen": {
+            if (!q) return json({ error: "missing_q", hint: "用法：/api/dict/toen?q=Aricay" }, 400);
+            const index = await loadIndex(env, request);
+            const entry = await resolveEntry(env, request, index, q);
+            if (!entry) return json({ ok: false, error: "not_found", from: "aa", to: "en", q }, 404);
+            return json({
+                ok: true,
+                from: "aa",
+                to: "en",
+                q,
+                count: entry.en ? 1 : 0,
+                results: entry.en ? [entry.en] : [],
+                entry: brief(entry),
+            });
+        }
+
+        // 中文 → aä（一个中文可能对应多个 aä 词，所以返回列表）
+        case "GET /dict/zhtoaa": {
+            if (!q) return json({ error: "missing_q", hint: "用法：/api/dict/zhtoaa?q=你" }, 400);
+            const index = await loadIndex(env, request);
+            if (!index) return indexMissing();
+            const words = index.zh?.[q] ?? [];
+            return await respondReverse(env, request, words, "zh", "aa", q);
+        }
+
+        // 英文 → aä（英文不区分大小写）
+        case "GET /dict/entoaa": {
+            if (!q) return json({ error: "missing_q", hint: "用法：/api/dict/entoaa?q=you" }, 400);
+            const index = await loadIndex(env, request);
+            if (!index) return indexMissing();
+            const words = index.en?.[q.toLowerCase()] ?? [];
+            return await respondReverse(env, request, words, "en", "aa", q);
+        }
+
+        // 查完整词条
+        case "GET /dict/lookup": {
+            if (!q) return json({ error: "missing_q", hint: "用法：/api/dict/lookup?q=Aricay" }, 400);
+            const index = await loadIndex(env, request);
+            const entry = await resolveEntry(env, request, index, q);
+            if (!entry) return json({ ok: false, found: false, error: "not_found", q }, 404);
+            return json({ ok: true, found: true, q, entry });
+        }
+
+        // 词条数量
+        case "GET /dict/stats": {
+            const index = await loadIndex(env, request);
+            if (!index) return indexMissing();
+            return json({
+                count: index.count ?? index.aa?.length ?? 0,
+                generated_at: index.generated_at ?? null,
+                note: "索引由 public/dict/build_index.py 生成",
+            });
+        }
+
+        default:
+            return json(
+                {
+                    error: "not_found",
+                    routes: [
+                        "GET /api/dict/tozh?q=Aricay     aä → 中文",
+                        "GET /api/dict/toen?q=Aricay     aä → 英文",
+                        "GET /api/dict/zhtoaa?q=你        中文 → aä",
+                        "GET /api/dict/entoaa?q=you       英文 → aä",
+                        "GET /api/dict/lookup?q=Aricay   完整词条",
+                        "GET /api/dict/stats             词条数量",
+                    ],
+                },
+                404,
+            );
+    }
+}
+
+// 反查统一响应：把词逐个读成完整词条
+async function respondReverse(env, request, words, from, to, q) {
+    if (!words.length) {
+        return json({ ok: false, error: "not_found", from, to, q }, 404);
+    }
+
+    const results = [];
+    for (const aa of words) {
+        const entry = await readEntry(env, request, aa);
+        if (entry) results.push(brief(entry));
+    }
+
+    return json({
+        ok: true,
+        from,
+        to,
+        q,
+        count: results.length,
+        // 把要的字段单独列出来，前端不用再挑
+        results: results.map((r) => r.aa),
+        entries: results,
+    });
+}
+
+function indexMissing() {
     return json(
-      {
-        error: "kv_not_configured",
-        hint: "先运行 npx wrangler kv namespace create ARICA_KV，把 id 填进 wrangler.jsonc 的 kv_namespaces",
-      },
-      501,
-    );
-  }
-
-  switch (`${method} ${path}`) {
-    // 查词（正查 + 反查）：GET /api/dict/lookup?q=kala   或  ?q=水
-    case "GET /dict/lookup": {
-      const q = url.searchParams.get("q");
-      if (!q || !q.trim()) return json({ error: "missing_q", hint: "用法：/api/dict/lookup?q=kala" }, 400);
-
-      // ① 先按词查
-      let entry = await env.KV.get(entryKey(q), "json");
-      let matchedBy = "word";
-
-      // ② 查不到就按中文反查
-      if (!entry) {
-        const hit = await env.KV.get(zhKey(q), "json");
-        if (hit?.words?.length) {
-          entry = await env.KV.get(entryKey(hit.words[0]), "json");
-          matchedBy = "zh";
-        }
-      }
-
-      if (!entry) return json({ found: false, q, hint: "词库里没有这个词" }, 404);
-      return json({ found: true, matchedBy, entry });
-    }
-
-    // 列表：GET /api/dict/list?limit=50&cursor=xxx
-    case "GET /dict/list": {
-      const limit = Math.min(Number(url.searchParams.get("limit") ?? 50) || 50, 100);
-      const cursor = url.searchParams.get("cursor") ?? undefined;
-
-      const page = await env.KV.list({ prefix: WORD_PREFIX, limit, cursor });
-      const words = [];
-      for (const k of page.keys) {
-        const entry = await env.KV.get(k.name, "json");
-        if (entry) words.push({ word: entry.word, zh: entry.zh, pos: entry.pos });
-      }
-      return json({
-        count: words.length,
-        words,
-        cursor: page.list_complete ? null : page.cursor,
-      });
-    }
-
-    // 统计：GET /api/dict/stats
-    case "GET /dict/stats": {
-      const meta = (await env.KV.get(META_KEY, "json")) ?? { count: 0 };
-      return json({ count: meta.count ?? 0, updated_at: meta.updated_at ?? null });
-    }
-
-    // 新增/更新词条：POST /api/dict   （需要管理员令牌）
-    case "POST /dict": {
-      const denied = checkAdmin(request, env);
-      if (denied) return denied;
-
-      const body = await request.json().catch(() => null);
-      const { entry, error } = normalizeEntry(body);
-      if (error) return json({ error: "invalid_entry", message: error }, 400);
-
-      const { created } = await saveEntry(env, entry);
-      return json({ ok: true, created, word: entry.word }, created ? 201 : 200);
-    }
-
-    // 删除词条：DELETE /api/dict?word=kala  （需要管理员令牌）
-    case "DELETE /dict": {
-      const denied = checkAdmin(request, env);
-      if (denied) return denied;
-
-      const word = url.searchParams.get("word");
-      if (!word) return json({ error: "missing_word" }, 400);
-
-      const key = entryKey(word);
-      const old = await env.KV.get(key, "json");
-      if (!old) return json({ error: "not_found", word }, 404);
-
-      await env.KV.delete(key);
-      await unindexZh(env, old.word, old.zh ?? []);
-      await bumpMeta(env, -1);
-      return json({ ok: true, deleted: old.word });
-    }
-
-    // 批量导入：POST /api/dict/import  body: { "entries": [ ... ] }   （需要管理员令牌）
-    // ⚠️ 免费版 KV 每天只有 1000 次写，一次导入别太多条
-    case "POST /dict/import": {
-      const denied = checkAdmin(request, env);
-      if (denied) return denied;
-
-      const body = await request.json().catch(() => null);
-      const list = Array.isArray(body) ? body : body?.entries;
-      if (!Array.isArray(list)) return json({ error: "invalid_body", hint: '需要 { "entries": [...] }' }, 400);
-      if (list.length > 200) {
-        return json({ error: "too_many", hint: "一次最多 200 条（免费版每天 1000 次写）" }, 400);
-      }
-
-      const imported = [];
-      const failed = [];
-      for (const raw of list) {
-        const { entry, error } = normalizeEntry(raw);
-        if (error) {
-          failed.push({ word: raw?.word ?? "(无)", error });
-          continue;
-        }
-        await saveEntry(env, entry);
-        imported.push(entry.word);
-      }
-
-      return json({ ok: true, imported: imported.length, failed: failed.length, words: imported, errors: failed });
-    }
-
-    // 打印 KV 里所有中文反查索引（调试用）
-    case "GET /dict/zh": {
-      const page = await env.KV.list({ prefix: ZH_PREFIX, limit: 100 });
-      const items = [];
-      for (const k of page.keys) {
-        const v = await env.KV.get(k.name, "json");
-        items.push({ zh: k.name.slice(ZH_PREFIX.length), words: v?.words ?? [] });
-      }
-      return json({ count: items.length, items });
-    }
-
-    default:
-      return json(
         {
-          error: "not_found",
-          routes: [
-            "GET    /api/dict/lookup?q=词或中文",
-            "GET    /api/dict/list?limit=50",
-            "GET    /api/dict/stats",
-            "GET    /api/dict/zh",
-            "POST   /api/dict            （管理员）新增/更新",
-            "DELETE /api/dict?word=kala  （管理员）",
-            "POST   /api/dict/import     （管理员）批量导入",
-          ],
+            error: "index_missing",
+            hint: "先运行 python worker/public/dict/build_index.py 生成 public/dict/index.json",
         },
-        404,
-      );
-  }
+        501,
+    );
 }
